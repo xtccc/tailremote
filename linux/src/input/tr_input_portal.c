@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "tr_input.h"
 #include "input/tr_input_alt.h"
@@ -161,6 +162,25 @@ static void p_key(void *impl, const char *dom_code, bool down, uint8_t mods) {
 }
 
 
+static void p_text(void *impl, const char *utf8) {
+    pin_t *p = (pin_t *)impl;
+    if (!utf8 || !utf8[0]) return;
+    size_t len = strnlen(utf8, 4096);
+    if (len == 0) return;
+    /* KDE 6.8's EIS text-keysym path mishandles uppercase/Unicode keysyms,
+     * so put committed text on the host clipboard and paste it. */
+    if (tr_clipboard_write("text/plain;charset=utf-8", (const uint8_t *)utf8, len) != 0) return;
+    struct timespec nap = { .tv_sec = 0, .tv_nsec = 80 * 1000 * 1000 };
+    nanosleep(&nap, NULL);
+    if (!p) return;
+    pthread_mutex_lock(&p->mu);
+    tr_portal_key_keycode(K_LEFTCTRL, true);
+    tr_portal_key_keysym('v', true);
+    tr_portal_key_keysym('v', false);
+    tr_portal_key_keycode(K_LEFTCTRL, false);
+    pthread_mutex_unlock(&p->mu);
+}
+
 static void p_release(void *impl) {
     pin_t *p = (pin_t *)impl;
     if (!p) return;
@@ -187,7 +207,7 @@ static void p_destroy(void *impl) {
 
 
 static const tr_input_alt_ops_t k_portal_input = {
-    "portal", p_create, p_set_output, p_move, p_button, p_wheel, p_key, p_release, p_destroy,
+    "portal", p_create, p_set_output, p_move, p_button, p_wheel, p_key, p_text, p_release, p_destroy,
 };
 
 const tr_input_alt_ops_t *tr_input_portal_ops(void) { return &k_portal_input; }

@@ -321,6 +321,15 @@ int tr_input_upload_xkb_keymap(struct tr_input *in) {
     return 0;
 }
 
+void tr_input_text(tr_input_t *in, const char *utf8) {
+    if (!in || !utf8 || !utf8[0]) {
+        return;
+    }
+    if (in->alt && in->alt_ops && in->alt_ops->text) {
+        in->alt_ops->text(in->alt, utf8);
+    }
+}
+
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods) {
     if (!in || !dom_code) {
         return;

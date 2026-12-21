@@ -10,10 +10,10 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
-static unsigned motions, buttons, keys;
+static unsigned motions, buttons, keys, keysyms;
 static double x, y;
 static uint32_t node;
-static int32_t button, key;
+static int32_t button, key, last_keysym;
 
 bool tr_portal_find_stream(const char *id, tr_portal_stream_t *stream) {
     if (!id || strcmp(id, "PORTAL-1")) return false;
@@ -48,6 +48,17 @@ int tr_portal_key_keycode(int32_t code, bool down) {
     return 0;
 }
 
+int tr_portal_key_keysym(int32_t code, bool down) {
+    last_keysym = down ? code : -code;
+    keysyms++;
+    return 0;
+}
+
+int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
+    (void)mime; (void)data; (void)len;
+    return 0;
+}
+
 int main(void) {
     const tr_input_alt_ops_t *ops = tr_input_portal_ops();
     CHECK(ops);
@@ -69,9 +80,11 @@ int main(void) {
     CHECK(buttons == 1 && button == BTN_RIGHT);
     ops->key(in, "KeyA", true, TR_MOD_SHIFT);
     CHECK(keys == 2 && key == KEY_A);
+    ops->text(in, "A\xE4\xBD\xA0");
+    CHECK(keysyms == 2 && last_keysym == -'v' && keys == 4);
     ops->release_all(in);
-    CHECK(keys == 4 && key == -KEY_LEFTSHIFT && buttons == 2 && button == -BTN_RIGHT);
+    CHECK(keys == 6 && key == -KEY_LEFTSHIFT && buttons == 2 && button == -BTN_RIGHT);
     ops->destroy(in);
-    CHECK(keys == 4 && buttons == 2);
+    CHECK(keys == 6 && buttons == 2);
     return 0;
 }

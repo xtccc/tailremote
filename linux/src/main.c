@@ -81,6 +81,7 @@ static void print_help(void) {
         "  --web-dir <DIR>             Path to web/ static assets\n"
         "  --headless                  Create a headless Hyprland output if no display exists\n"
         "  --direct                    Direct Network mode (0.0.0.0 + session token auth)\n"
+        "  --bind <IP>                 Bind IPv4 listen address (e.g. 192.168.31.125)\n"
         "  --token <TOKEN>             Custom token for --direct mode\n"
         "  --no-serve                  Do not run 'tailscale serve --bg'\n"
         "  --allow-local               Allow WebRTC offers from 127.0.0.1 (testing)\n",
@@ -563,6 +564,14 @@ static int cmd_up(int argc, char **argv) {
             cfg.headless = true;
         } else if (strcmp(argv[i], "--direct") == 0) {
             cfg.direct_mode = true;
+        } else if (strcmp(argv[i], "--bind") == 0 && i + 1 < argc) {
+            const char *ip = argv[++i];
+            struct in_addr a;
+            if (inet_pton(AF_INET, ip, &a) != 1) {
+                fprintf(stderr, "Invalid --bind IPv4 address\n");
+                return 1;
+            }
+            cfg.bind_addr = ip;
         } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
             cfg.direct_token = argv[++i];
         } else if (strcmp(argv[i], "--no-serve") == 0) {

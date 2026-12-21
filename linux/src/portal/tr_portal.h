@@ -45,6 +45,7 @@ int tr_portal_pointer_button(int32_t evdev_button, bool down);
 int tr_portal_pointer_axis(double dx, double dy);
 int tr_portal_pointer_motion(double dx, double dy);
 int tr_portal_key_keycode(int32_t evdev_key, bool down);
+int tr_portal_key_keysym(int32_t keysym, bool down);
 
 /* Pure helpers (unit-tested). */
 /* Request object path for a D-Bus unique name (":1.42") and handle token. */

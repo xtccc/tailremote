@@ -604,5 +604,8 @@ int tr_portal_pointer_motion(double dx, double dy) {
 int tr_portal_key_keycode(int32_t k, bool down) {
     return notify("NotifyKeyboardKeycode", "iu", k, (uint32_t)(down ? 1 : 0));
 }
+int tr_portal_key_keysym(int32_t k, bool down) {
+    return notify("NotifyKeyboardKeysym", "iu", k, (uint32_t)(down ? 1 : 0));
+}
 
 #endif

@@ -618,7 +618,9 @@ static void host_on_direct_request(tailhttp_conn_t *conn, const tailhttp_req_t *
 int tr_host_start_http(tr_host_t *host) {
     tailhttp_config_t hcfg;
     memset(&hcfg, 0, sizeof(hcfg));
-    hcfg.bind_addr = host->cfg.direct_mode ? "0.0.0.0" : "127.0.0.1";
+    hcfg.bind_addr = (host->cfg.bind_addr && host->cfg.bind_addr[0])
+                         ? host->cfg.bind_addr
+                         : (host->cfg.direct_mode ? "0.0.0.0" : "127.0.0.1");
     hcfg.port = host->cfg.port;
     hcfg.on_request = host_on_request;
     hcfg.is_streaming = host_is_streaming;

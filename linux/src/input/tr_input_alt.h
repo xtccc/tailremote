@@ -19,6 +19,7 @@ typedef struct tr_input_alt_ops_s {
     void  (*mouse_button)(void *impl, uint32_t button_index, bool down);
     void  (*mouse_wheel)(void *impl, double dx, double dy);
     void  (*key)(void *impl, const char *dom_code, bool down, uint8_t mods);
+    void  (*text)(void *impl, const char *utf8);
     void  (*release_all)(void *impl);
     void  (*destroy)(void *impl);
 } tr_input_alt_ops_t;
