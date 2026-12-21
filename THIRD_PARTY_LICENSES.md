@@ -7,6 +7,7 @@ TailRemote links against the following third-party open-source library:
 | Component | Platform | License | Source |
 |---|---|---|---|
 | **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
+| **x264** | Linux (optional software H.264 fallback) | GPL-2.0-or-later | https://code.videolan.org/videolan/x264 |
 
 ### Optional Runtime Downloads (Not Bundled)
 

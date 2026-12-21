@@ -4,6 +4,7 @@
 
 #include "tr_encoder.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,17 @@ extern const char *tr_nvenc_backend_name(const void *ctx);
 extern void tr_nvenc_destroy(void *ctx);
 extern bool tr_nvenc_supports_hevc(void);
 extern bool tr_nvenc_probe(bool *has_h264, bool *has_hevc);
+
+#ifdef TAILREMOTE_HAS_X264
+/* Software x264 fallback entrypoints */
+extern void *tr_x264_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *userdata);
+extern int tr_x264_encode(void *ctx, const tr_frame_t *frame, bool force_idr);
+extern int tr_x264_set_bitrate(void *ctx, uint32_t bitrate_bps);
+extern const char *tr_x264_backend_name(const void *ctx);
+extern void tr_x264_destroy(void *ctx);
+extern bool tr_x264_supports_hevc(void);
+extern bool tr_x264_probe(bool *has_h264, bool *has_hevc);
+#endif
 
 #ifdef TAILREMOTE_HAS_VAAPI
 /* VA-API backend entrypoints */
@@ -56,10 +68,24 @@ static const tr_encoder_ops_t k_vaapi_ops = {
 };
 #endif
 
+#ifdef TAILREMOTE_HAS_X264
+static const tr_encoder_ops_t k_x264_ops = {
+    .create        = tr_x264_create,
+    .encode        = tr_x264_encode,
+    .set_bitrate   = tr_x264_set_bitrate,
+    .backend_name  = tr_x264_backend_name,
+    .destroy       = tr_x264_destroy,
+    .supports_hevc = tr_x264_supports_hevc,
+};
+#endif
+
 static const tr_encoder_ops_t *const k_backends[] = {
     &k_nvenc_ops,
 #ifdef TAILREMOTE_HAS_VAAPI
     &k_vaapi_ops,
+#endif
+#ifdef TAILREMOTE_HAS_X264
+    &k_x264_ops,
 #endif
 };
 
@@ -136,6 +162,13 @@ void tr_encoder_probe(tr_encoder_probe_t *out) {
 #ifdef TAILREMOTE_HAS_VAAPI
     if (tr_vaapi_probe(&out->h264, &out->hevc, out->vendor, sizeof(out->vendor))) {
         out->backend = "vaapi";
+        return;
+    }
+#endif
+#ifdef TAILREMOTE_HAS_X264
+    if (tr_x264_probe(&out->h264, &out->hevc)) {
+        out->backend = "x264";
+        snprintf(out->vendor, sizeof(out->vendor), "%s", "software");
         return;
     }
 #endif

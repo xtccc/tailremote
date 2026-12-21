@@ -3,6 +3,8 @@
 Run the Linux host inside a logged-in KDE Wayland session. The viewer stays
 in the browser. The host uses the RemoteDesktop and ScreenCast portals for
 consent and input, PipeWire for video, and the existing hardware encoder.
+When the GPU has no supported NVENC/VA-API encoder, a host built with
+`x264` falls back to software H.264 encoding.
 Hyprland sessions keep using the native backend.
 
 ## Build and run

@@ -17,6 +17,7 @@ pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+pkg_check_modules(X264 QUIET IMPORTED_TARGET x264)
 option(TAILREMOTE_ENABLE_PORTAL "Enable the KDE Wayland portal backend when dependencies exist" ON)
 
 set(TR_WL_GENERATED_HDRS "")
@@ -193,6 +194,11 @@ target_link_libraries(tailremote PRIVATE
   pthread
   m
 )
+if(X264_FOUND)
+  target_sources(tailremote PRIVATE src/encoder/tr_encoder_x264.c)
+  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_X264=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::X264)
+endif()
 if(PIPEWIRE_FOUND)
   if(TAILREMOTE_ENABLE_PORTAL)
     pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
