@@ -511,6 +511,7 @@ test('viewer gives LAN the first check and keeps tunnel-only answers intact', as
   const fallback = host('100.125.86.124') + host('fd7a:115c:a1e0::123') + 'a=end-of-candidates\r\n';
   const pc = Object.assign(new EventTarget(), {
     iceConnectionState: 'connected',
+    connectionState: 'connected',
     setRemoteDescription({sdp}) { this.sdp = sdp; },
     added: [],
     addIceCandidate(c) { this.added.push(c); },
@@ -522,9 +523,31 @@ test('viewer gives LAN the first check and keeps tunnel-only answers intact', as
   assert.equal(pc.sdp, lan);
   assert.deepEqual(pc.added, [null]);
   pc.iceConnectionState = 'checking';
+  pc.connectionState = 'connecting';
   pc.added = [];
-  await sessionMod.applyViewerAnswer(pc, lan + fallback);
+  const checkingApplied = await sessionMod.applyViewerAnswer(pc, lan + fallback);
+  assert.equal(checkingApplied, false);
   assert.equal(pc.sdp, lan);
   assert.deepEqual(pc.added.map(c => c?.candidate.split(' ')[4]), ['100.125.86.124', 'fd7a:115c:a1e0::123', undefined]);
   assert.equal(pc.added[0].sdpMLineIndex, 0);
+  // ICE connected is not enough when DTLS over the tunnel is stuck: the
+  // delayed tailnet candidates must still be trickled as a fallback, and the
+  // caller must be told to retry with tailnet-only candidates.
+  pc.iceConnectionState = 'connected';
+  pc.connectionState = 'connecting';
+  pc.added = [];
+  const connectedApplied = await sessionMod.applyViewerAnswer(pc, lan + fallback);
+  assert.equal(connectedApplied, false);
+  assert.equal(pc.sdp, lan);
+  assert.deepEqual(pc.added.map(c => c?.candidate.split(' ')[4]), ['100.125.86.124', 'fd7a:115c:a1e0::123', undefined]);
+  // Tailnet-only retry drops the LAN candidate from the remote description.
+  pc.iceConnectionState = 'new';
+  pc.connectionState = 'new';
+  pc.added = [];
+  const tailnetApplied = await sessionMod.applyViewerAnswer(pc, lan + fallback, { tailnetOnly: true });
+  assert.equal(tailnetApplied, true);
+  assert.ok(pc.sdp.includes('100.125.86.124'));
+  assert.ok(pc.sdp.includes('fd7a:115c:a1e0::123'));
+  assert.ok(!pc.sdp.includes('192.168.1.10'));
+  assert.deepEqual(pc.added, [null]);
 });

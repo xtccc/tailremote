@@ -72,12 +72,22 @@ static void on_capture_frame(const tr_frame_t *frame, void *userdata) {
         ecfg.h264_profile_idc = 100; /* High profile */
         ecfg.h264_profile_iop = 0;
 
-        s->enc = tr_encoder_create(&ecfg, on_encoded_packet, s);
-        if (!s->enc) {
-            snprintf(s->last_error, sizeof(s->last_error), "Hardware encoder initialization failed");
+        uint64_t now_ms = tr_host_now_ms();
+        if (now_ms < s->enc_retry_after_ms) {
             pthread_mutex_unlock(&s->media_mu);
             return;
         }
+        s->enc = tr_encoder_create(&ecfg, on_encoded_packet, s);
+        if (!s->enc) {
+            /* Do not hammer VA-API/NVENC initialization on every captured
+             * frame when the host has no supported hardware encoder. */
+            s->enc_retry_after_ms = now_ms + 5000ULL;
+            snprintf(s->last_error, sizeof(s->last_error), "Hardware encoder initialization failed");
+            fprintf(stderr, "[tailremote] encoder initialization failed; retrying in 5s\n");
+            pthread_mutex_unlock(&s->media_mu);
+            return;
+        }
+        s->enc_retry_after_ms = 0;
         s->frame_width = enc_w;
         s->frame_height = enc_h;
         s->enc_fps = cur_fps;

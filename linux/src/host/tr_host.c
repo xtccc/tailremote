@@ -522,16 +522,16 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     host->device_type = detect_device_type();
 
     host->direct_port = TR_DIRECT_DEFAULT_PORT;
+    tr_direct_settings_t ds;
+    tr_settings_load_direct(&ds);
     if (!cfg->direct_mode) {
-        tr_direct_settings_t ds;
-        tr_settings_load_direct(&ds);
         host->direct_want_enabled = ds.enabled;
         if (tr_settings_is_valid_direct_port((int)ds.port, cfg->port)) {
             host->direct_port = ds.port;
         }
-        if (ds.token[0]) {
-            snprintf(host->direct_token, sizeof(host->direct_token), "%s", ds.token);
-        }
+    }
+    if (ds.token[0]) {
+        snprintf(host->direct_token, sizeof(host->direct_token), "%s", ds.token);
     }
     if (cfg->direct_token && cfg->direct_token[0]) {
         snprintf(host->direct_token, sizeof(host->direct_token), "%s", cfg->direct_token);
@@ -540,6 +540,11 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
             free(host);
             return NULL;
         }
+    }
+    if (cfg->direct_mode && strcmp(ds.token, host->direct_token) != 0) {
+        /* Keep the Direct Network token stable across host restarts. */
+        snprintf(ds.token, sizeof(ds.token), "%s", host->direct_token);
+        (void)tr_settings_save_direct(&ds);
     }
 
     pthread_mutex_init(&host->mu, NULL);

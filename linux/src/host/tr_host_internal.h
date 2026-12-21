@@ -71,6 +71,7 @@ typedef struct tr_session {
     atomic_uint_fast64_t disconnected_ms;
     uint64_t created_ms;
     double total_encode_sec;
+    uint64_t enc_retry_after_ms;
     uint32_t frame_width;
     uint32_t frame_height;
     uint32_t target_bitrate_bps;

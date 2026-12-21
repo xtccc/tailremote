@@ -29,7 +29,36 @@ const ALLOWED_CURSOR_SHAPES = new Set([
 
 // ICE priority alone can let a fast tunnel response win before LAN is checked.
 // TailRTC bundles media on one transport and advertises trickle support.
-export async function applyViewerAnswer(pc, sdp) {
+function isTailnetCandidateAddress(address) {
+  return /^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fd7a:115c:a1e0:)/i.test(address);
+}
+
+function waitForViewerConnection(pc, timeoutMs) {
+  const isReady = () => ['connected', 'completed', 'closed'].includes(pc.connectionState);
+  if (isReady()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      pc.removeEventListener('connectionstatechange', changed);
+      resolve(ok);
+    };
+    const changed = () => {
+      if (isReady()) finish(true);
+      else if (pc.connectionState === 'failed') finish(false);
+    };
+    const timer = setTimeout(() => finish(isReady()), timeoutMs);
+    pc.addEventListener('connectionstatechange', changed);
+  });
+}
+
+// Returns false when the LAN candidate reached ICE but the full DTLS/SRTP
+// connection did not complete, so the caller can retry with tailnet-only
+// candidates (a tunnel/NAT path can answer STUN while dropping DTLS).
+export async function applyViewerAnswer(pc, sdp, options = {}) {
+  const tailnetOnly = Boolean(options.tailnetOnly);
   const delayed = [];
   let hasLan = false;
   let index = -1;
@@ -42,32 +71,53 @@ export async function applyViewerAnswer(pc, sdp) {
     if (fields[7] !== 'host' || fields[2].toLowerCase() !== 'udp') return true;
     const address = fields[4];
     if (isPrivateIPv4(address)) hasLan = true;
-    else if (/^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fd7a:115c:a1e0:)/i.test(address)) {
+    else if (isTailnetCandidateAddress(address)) {
       delayed.push({ candidate: line.slice(2), sdpMLineIndex: index });
       return false;
     }
     return true;
   });
+  if (tailnetOnly && delayed.length) {
+    const tailnetSdp = lines.filter((line) => {
+      if (line === 'a=end-of-candidates' || !line.startsWith('a=candidate:')) {
+        return line !== 'a=end-of-candidates';
+      }
+      const fields = line.split(/\s+/);
+      return fields[7] === 'host' && fields[2].toLowerCase() === 'udp' &&
+        isTailnetCandidateAddress(fields[4]);
+    }).join('\r\n');
+    await pc.setRemoteDescription({ type: 'answer', sdp: tailnetSdp });
+    await pc.addIceCandidate(null);
+    return true;
+  }
   if (!hasLan || !delayed.length || !sdp.includes('a=ice-options:trickle')) {
-    return pc.setRemoteDescription({ type: 'answer', sdp });
+    await pc.setRemoteDescription({ type: 'answer', sdp });
+    return true;
   }
   await pc.setRemoteDescription({ type: 'answer', sdp: local.join('\r\n') });
-  const ready = () => ['connected', 'completed', 'closed'].includes(pc.iceConnectionState);
+  // Wait for the full DTLS/SRTP path, not just ICE: a tunnel can answer STUN
+  // checks while dropping DTLS, and the tailnet candidates must still arrive.
+  const ready = () => ['connected', 'completed', 'closed'].includes(pc.connectionState);
+  const failed = () => pc.connectionState === 'failed' || pc.iceConnectionState === 'failed';
   if (!ready()) {
     await new Promise((resolve) => {
       const finish = () => {
         clearTimeout(timer);
+        pc.removeEventListener('connectionstatechange', changed);
         pc.removeEventListener('iceconnectionstatechange', changed);
         resolve();
       };
-      const changed = () => { if (ready() || pc.iceConnectionState === 'failed') finish(); };
+      const changed = () => { if (ready() || failed()) finish(); };
       const timer = setTimeout(finish, 450);
+      pc.addEventListener('connectionstatechange', changed);
       pc.addEventListener('iceconnectionstatechange', changed);
     });
   }
-  if (pc.signalingState === 'closed') return;
+  if (pc.signalingState === 'closed') return true;
   if (!ready()) await Promise.all(delayed.map((candidate) => pc.addIceCandidate(candidate)));
   await pc.addIceCandidate(null);
+  if (ready()) return true;
+  return waitForViewerConnection(pc, 1200);
 }
 
 export function codecName(name) {
@@ -252,6 +302,7 @@ export function initSession({
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
+  let tailnetFallbackDisplay = '';
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
 
@@ -721,8 +772,14 @@ export function initSession({
         retire(session);
         return;
       }
-      await applyViewerAnswer(pc, answer.sdp);
+      const tailnetOnly = tailnetFallbackDisplay === display.id;
+      const applied = await applyViewerAnswer(pc, answer.sdp, { tailnetOnly });
       if (generation !== version) return;
+      if (applied === false && !tailnetOnly) {
+        const retry = new Error('LAN media path stalled; retrying over Tailscale');
+        retry.tailnetFallback = true;
+        throw retry;
+      }
       $('sound').disabled = false;
       ensureVideoPlaying();
     } catch (error) {
@@ -740,6 +797,9 @@ export function initSession({
         showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
+      } else if (error.tailnetFallback) {
+        tailnetFallbackDisplay = display?.id || '';
+        connect();
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
