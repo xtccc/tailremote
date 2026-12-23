@@ -400,10 +400,104 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   function rawKeyCode(event) {
     return event.code && event.code !== 'Unidentified' ? event.code : '';
   }
+  const NAMED_CODE_KEYS = {
+    Backspace: 'Backspace',
+    Tab: 'Tab',
+    Enter: 'Enter',
+    Escape: 'Escape',
+    Delete: 'Delete',
+    Insert: 'Insert',
+    Home: 'Home',
+    End: 'End',
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    ArrowLeft: 'ArrowLeft',
+    ArrowRight: 'ArrowRight',
+    ArrowUp: 'ArrowUp',
+    ArrowDown: 'ArrowDown',
+    Pause: 'Pause',
+    PrintScreen: 'PrintScreen',
+    ContextMenu: 'ContextMenu',
+    CapsLock: 'CapsLock',
+    NumLock: 'NumLock',
+    ScrollLock: 'ScrollLock',
+    ControlLeft: 'Control',
+    ControlRight: 'Control',
+    ShiftLeft: 'Shift',
+    ShiftRight: 'Shift',
+    AltLeft: 'Alt',
+    AltRight: 'Alt',
+    MetaLeft: 'Meta',
+    MetaRight: 'Meta',
+    NumpadEnter: 'Enter',
+  };
+  const NAMED_KEY_TARGETS = {
+    Backspace: 'Backspace',
+    Tab: 'Tab',
+    Enter: 'Enter',
+    Escape: 'Escape',
+    Delete: 'Delete',
+    Insert: 'Insert',
+    Home: 'Home',
+    End: 'End',
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    ArrowLeft: 'ArrowLeft',
+    ArrowRight: 'ArrowRight',
+    ArrowUp: 'ArrowUp',
+    ArrowDown: 'ArrowDown',
+    Pause: 'Pause',
+    PrintScreen: 'PrintScreen',
+    ContextMenu: 'ContextMenu',
+    CapsLock: 'CapsLock',
+    NumLock: 'NumLock',
+    ScrollLock: 'ScrollLock',
+    Control: 'ControlLeft',
+    Shift: 'ShiftLeft',
+    Alt: 'AltLeft',
+    Meta: 'MetaLeft',
+  };
+  let hostKeyEntries = null;
+  function setKeymap(map) {
+    hostKeyEntries = null;
+    if (!map || typeof map !== 'object' || !map.keys || typeof map.keys !== 'object') return;
+    const entries = new Map();
+    for (const [key, value] of Object.entries(map.keys)) {
+      if (typeof key !== 'string' || !key || !Array.isArray(value)) continue;
+      const target = value[0];
+      if (typeof target !== 'string' || !target) continue;
+      entries.set(key, { code: target, shift: Boolean(value[1]) });
+    }
+    hostKeyEntries = entries;
+  }
+  function lookupHostKey(event) {
+    if (!hostKeyEntries) return null;
+    const raw = rawKeyCode(event);
+    if (!raw || raw.startsWith('Numpad')) return null;
+    const key = event?.key;
+    if (typeof key !== 'string' || !key || key === 'Unidentified') return null;
+    return hostKeyEntries.get(key) || null;
+  }
+  function lookupNamedKey(event) {
+    const raw = rawKeyCode(event);
+    if (!raw || raw.startsWith('Numpad')) return null;
+    const key = event?.key;
+    if (typeof key !== 'string' || !key) return null;
+    if (NAMED_CODE_KEYS[raw] === key) return null;
+    let target = NAMED_KEY_TARGETS[key];
+    if (!target && /^F([1-9]|1[0-9]|2[0-4])$/.test(key)) target = key;
+    return target ? { code: target, shift: undefined } : null;
+  }
   function resolveKeyCode(event) {
     const raw = rawKeyCode(event);
     if (getHost?.()?.platform === 'windows' && event.key === 'HangulMode') return 'Lang1';
     return raw;
+  }
+  function resolveKeyMapping(event) {
+    const mapped = lookupHostKey(event) || lookupNamedKey(event);
+    if (mapped) return mapped;
+    const code = resolveKeyCode(event);
+    return code ? { code, shift: undefined } : null;
   }
   function matchesResolvedEntry(raw, event, entry) {
     if (!entry) return false;
@@ -423,29 +517,37 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   function hardwareKey(event) {
     const down = event.type === 'keydown';
     const raw = rawKeyCode(event);
-    let code;
+    let resolved;
     if (down) {
       const entry = resolvedCodes.get(raw);
-      const prev = matchesResolvedEntry(raw, event, entry) ? entry.code : undefined;
-      code = event.repeat && prev ? prev : resolveKeyCode(event);
-      if (!code) return;
-      if (prev && prev !== code) {
+      const prev = matchesResolvedEntry(raw, event, entry) ? entry : undefined;
+      resolved = event.repeat && prev
+        ? { code: prev.code, shift: prev.shift }
+        : resolveKeyMapping(event);
+      if (!resolved) return;
+      if (prev && prev.code !== resolved.code) {
         resolvedCodes.delete(raw);
-        if (held.delete(prev)) key('up', prev, eventModifiers(event), false);
+        if (held.delete(prev.code)) key('up', prev.code, eventModifiers(event), false);
       }
-      if (code !== raw && !(event.repeat && prev)) {
-        resolvedCodes.set(raw, { code, keyCode: event.keyCode || 0, location: event.location || 0 });
+      if ((resolved.code !== raw || resolved.shift !== undefined) && !(event.repeat && prev)) {
+        resolvedCodes.set(raw, {
+          code: resolved.code,
+          keyCode: event.keyCode || 0,
+          location: event.location || 0,
+          shift: resolved.shift,
+        });
       }
     } else {
       const entry = resolvedCodes.get(raw);
       if (matchesResolvedEntry(raw, event, entry)) {
-        code = entry.code;
+        resolved = { code: entry.code, shift: entry.shift };
         resolvedCodes.delete(raw);
       } else {
-        code = resolveKeyCode(event);
+        resolved = resolveKeyMapping(event);
       }
-      if (!code) return;
+      if (!resolved) return;
     }
+    const code = resolved.code;
     if (down && getHost?.()?.platform === 'windows' &&
         event.ctrlKey && event.altKey && !event.metaKey &&
         (code === 'End' || code === 'Delete')) {
@@ -454,7 +556,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     const isMod = Boolean(modifierBits[code]);
-    const mods = eventModifiers(event);
+    let mods = eventModifiers(event);
+    if (resolved.shift === true) mods |= 1;
+    else if (resolved.shift === false) mods &= ~1;
     if (down && isAppleClient) {
       if (!isMod && !event.repeat && metaChordKeys.size) flushMetaChordKeys(mods);
       if (!isMod && !held.has(code) && (event.metaKey || hasPhysicalMeta())) {
@@ -626,6 +730,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   return {
     releaseAll,
     sendSas,
+    setKeymap,
     openSoftKeyboard,
     closeSoftKeyboard,
     isSoftKeyboardOpen,

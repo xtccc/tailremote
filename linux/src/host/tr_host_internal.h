@@ -167,6 +167,8 @@ void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tai
                                bool is_direct_req, bool inline_status, const char *extra_headers);
 void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
                            const tailhttp_req_t *req, bool is_direct_req);
+void tr_host_handle_keymap(tr_host_t *host, tailhttp_conn_t *conn,
+                           const tailhttp_req_t *req, bool is_direct_req);
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 

@@ -98,12 +98,35 @@ function startViewer() {
   let viewerHz = 60;
   let selectionGeneration = 0;
   let lockPollTimer = null;
+  let hostKeymapKey = null;
+  let hostKeymapPending = null;
   const clearLockPoll = () => {
     if (lockPollTimer !== null) {
       clearTimeout(lockPollTimer);
       lockPollTimer = null;
     }
   };
+  async function ensureHostKeymap(status, generation) {
+    const key = `${status?.name || ''}|${status?.platform || ''}`;
+    if (hostKeymapKey === key) return;
+    if (status?.platform !== 'linux') {
+      input?.setKeymap?.(null);
+      hostKeymapKey = key;
+      return;
+    }
+    if (!hostKeymapPending) {
+      hostKeymapPending = api('/api/keymap')
+        .then((map) => (map && typeof map === 'object' && map.keys && typeof map.keys === 'object' ? map : null))
+        .catch(() => null)
+        .finally(() => {
+          hostKeymapPending = null;
+        });
+    }
+    const map = await hostKeymapPending;
+    if (!isSelectionCurrent(generation)) return;
+    input?.setKeymap?.(map);
+    hostKeymapKey = key;
+  }
 
   const getHost = () => host;
   const getDisplay = () => display;
@@ -383,6 +406,8 @@ function startViewer() {
         $('reconnect').hidden = true;
         return;
       }
+      await ensureHostKeymap(host, generation);
+      if (!isSelectionCurrent(generation)) return;
       const routeID =
         location.pathname.split('/')[1] === 'display'
           ? decodeURIComponent(location.pathname.split('/')[2] || '')

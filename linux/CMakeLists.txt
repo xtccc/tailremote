@@ -112,6 +112,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_offer.c
   src/host/tr_host_sessions.c
   src/host/tr_host_transfer.c
+  src/host/tr_host_keymap.c
   src/host/tr_host_unlock.c
   src/host/tr_update.c
   src/login/tr_logind.c

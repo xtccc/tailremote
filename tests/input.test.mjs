@@ -19,6 +19,75 @@ test('hardwareKey forwards Chromium dead keys (keyCode 229, key === "Dead")', ()
   ]);
 });
 
+test('host keymap maps local layout characters to host keycodes', () => {
+  const { input, sent, dispatchKey } = createStageHarness();
+  input.setKeymap({
+    layout: 'us',
+    keys: {
+      t: ['KeyT', false],
+      T: ['KeyT', true],
+      ':': ['Semicolon', true],
+      ';': ['Semicolon', false],
+    },
+  });
+
+  // Colemak: physical KeyF produces 't' locally, so a QWERTY host needs KeyT.
+  const down = dispatchKey('keydown', { code: 'KeyF', key: 't', keyCode: 84 });
+  const up = dispatchKey('keyup', { code: 'KeyF', key: 't', keyCode: 84 });
+  assert.equal(down.prevented, true);
+  assert.equal(up.prevented, true);
+  assert.deepEqual(sent.map((e) => [e.type, e.action, e.code, e.modifiers]), [
+    ['key', 'down', 'KeyT', 0],
+    ['key', 'up', 'KeyT', 0],
+  ]);
+
+  // Shifted punctuation maps to the host key that produces the same character.
+  sent.length = 0;
+  dispatchKey('keydown', { code: 'ShiftLeft', key: 'Shift', keyCode: 16, shiftKey: true });
+  dispatchKey('keydown', { code: 'KeyP', key: ':', keyCode: 58, shiftKey: true });
+  dispatchKey('keyup', { code: 'KeyP', key: ':', keyCode: 58, shiftKey: true });
+  dispatchKey('keyup', { code: 'ShiftLeft', key: 'Shift', keyCode: 16 });
+  assert.deepEqual(sent.map((e) => [e.action, e.code, e.modifiers]), [
+    ['down', 'ShiftLeft', 1],
+    ['down', 'Semicolon', 1],
+    ['up', 'Semicolon', 1],
+    ['up', 'ShiftLeft', 0],
+  ]);
+
+  // Non-character keys keep their physical code unless the local layout remaps them.
+  sent.length = 0;
+  dispatchKey('keydown', { code: 'Enter', key: 'Enter', keyCode: 13 });
+  dispatchKey('keyup', { code: 'Enter', key: 'Enter', keyCode: 13 });
+  dispatchKey('keydown', { code: 'CapsLock', key: 'Backspace', keyCode: 8 });
+  dispatchKey('keyup', { code: 'CapsLock', key: 'Backspace', keyCode: 8 });
+  dispatchKey('keydown', { code: 'CapsLock', key: 'Escape', keyCode: 27 });
+  dispatchKey('keyup', { code: 'CapsLock', key: 'Escape', keyCode: 27 });
+  dispatchKey('keydown', { code: 'CapsLock', key: 'CapsLock', keyCode: 20 });
+  dispatchKey('keyup', { code: 'CapsLock', key: 'CapsLock', keyCode: 20 });
+  dispatchKey('keydown', { code: 'NumpadEnter', key: 'Enter', keyCode: 13 });
+  dispatchKey('keyup', { code: 'NumpadEnter', key: 'Enter', keyCode: 13 });
+  assert.deepEqual(sent.map((e) => [e.action, e.code]), [
+    ['down', 'Enter'],
+    ['up', 'Enter'],
+    ['down', 'Backspace'],
+    ['up', 'Backspace'],
+    ['down', 'Escape'],
+    ['up', 'Escape'],
+    ['down', 'CapsLock'],
+    ['up', 'CapsLock'],
+    ['down', 'NumpadEnter'],
+    ['up', 'NumpadEnter'],
+  ]);
+  sent.length = 0;
+  input.setKeymap(null);
+  dispatchKey('keydown', { code: 'KeyF', key: 't', keyCode: 84 });
+  dispatchKey('keyup', { code: 'KeyF', key: 't', keyCode: 84 });
+  assert.deepEqual(sent.map((e) => [e.action, e.code]), [
+    ['down', 'KeyF'],
+    ['up', 'KeyF'],
+  ]);
+});
+
 test('hardwareKey forwards IME Process/229 and isComposing physical keys on #stage', async () => {
   const clipboardActions = [];
   let pasteSynced = 0;
