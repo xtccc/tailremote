@@ -28,6 +28,11 @@ typedef struct {
 
 /* Start consent once. Restart the host after denial or revocation. */
 void tr_portal_request_async(void);
+/* Explicit viewer request: clear a stale closed/denied latch and retry. */
+void tr_portal_request_explicit(void);
+/* Forget a closed/stale session after an explicit unlock so the next
+ * screen-share request can recreate it without restarting the host. */
+void tr_portal_reset_for_reconnect(void);
 bool tr_portal_pending(void);
 /* Called with the host session list locked. */
 void tr_portal_reap_idle(bool active);

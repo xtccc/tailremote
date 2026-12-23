@@ -35,6 +35,10 @@ void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d) {
 }
 
 static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req, size_t *out_len) {
+    bool locked = false;
+    bool remote_unlock = false;
+    tr_host_query_lock_state(host, &locked, &remote_unlock);
+
     tr_display_t displays[TR_MAX_DISPLAYS];
     int disp_count = tr_capture_list_displays(displays, TR_MAX_DISPLAYS);
     if (disp_count < 0) disp_count = 0;
@@ -88,7 +92,8 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_jb_kv_uint(&jb, "connections", active_count);
     tr_jb_kv_str(&jb, "networkError", host->ts.error);
     tr_jb_kv_bool(&jb, "launchAtLogin", false);
-    tr_jb_kv_bool(&jb, "remoteUnlock", false);
+    tr_jb_kv_bool(&jb, "locked", locked);
+    tr_jb_kv_bool(&jb, "remoteUnlock", remote_unlock);
     bool can_manage_displays = tr_display_alt_active() == NULL;
     tr_jb_kv_bool(&jb, "displayModes", can_manage_displays);
     tr_jb_kv_bool(&jb, "virtualDisplays", can_manage_displays);

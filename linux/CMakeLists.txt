@@ -112,7 +112,10 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_offer.c
   src/host/tr_host_sessions.c
   src/host/tr_host_transfer.c
+  src/host/tr_host_unlock.c
   src/host/tr_update.c
+  src/login/tr_logind.c
+  src/login/tr_pam.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_portal.c
   src/capture/tr_pw_video.c
@@ -199,14 +202,20 @@ if(X264_FOUND)
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_X264=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::X264)
 endif()
+pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
+if(SYSTEMD_FOUND)
+  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_LOGIND=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::SYSTEMD)
+endif()
+pkg_check_modules(PAM QUIET IMPORTED_TARGET pam)
+if(PAM_FOUND)
+  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PAM=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::PAM)
+endif()
 if(PIPEWIRE_FOUND)
-  if(TAILREMOTE_ENABLE_PORTAL)
-    pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
-  endif()
   if(TAILREMOTE_ENABLE_PORTAL AND SYSTEMD_FOUND)
     target_sources(tailremote PRIVATE src/portal/tr_geometry.c)
     target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PORTAL=1)
-    target_link_libraries(tailremote PRIVATE PkgConfig::SYSTEMD)
   endif()
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::PIPEWIRE)
@@ -232,6 +241,8 @@ if(BUILD_TESTING)
     if(DBUS_RUN_SESSION)
       add_test(NAME test_portal_cancel COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:test_portal_session> --mock-cancel)
       set_tests_properties(test_portal_cancel PROPERTIES TIMEOUT 5)
+      add_test(NAME test_portal_reset COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:test_portal_session> --mock-reset)
+      set_tests_properties(test_portal_reset PROPERTIES TIMEOUT 5)
     endif()
     foreach(test IN ITEMS test_portal_input test_portal_session)
       target_compile_definitions(${test} PRIVATE _GNU_SOURCE TAILREMOTE_HAS_PORTAL=1)
@@ -244,6 +255,27 @@ if(BUILD_TESTING)
 
   add_executable(test_transfer_pacer tests/test_transfer_pacer.c)
   add_test(NAME test_transfer_pacer COMMAND test_transfer_pacer)
+
+  add_executable(test_login
+    tests/test_login.c
+    src/login/tr_logind.c
+    src/login/tr_pam.c
+  )
+  target_include_directories(test_login PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_login PRIVATE _GNU_SOURCE)
+  target_compile_options(test_login PRIVATE -Wall -Wextra -Werror)
+  if(SYSTEMD_FOUND)
+    target_compile_definitions(test_login PRIVATE TAILREMOTE_HAS_LOGIND=1)
+    target_link_libraries(test_login PRIVATE PkgConfig::SYSTEMD)
+  endif()
+  if(PAM_FOUND)
+    target_compile_definitions(test_login PRIVATE TAILREMOTE_HAS_PAM=1)
+    target_link_libraries(test_login PRIVATE PkgConfig::PAM)
+  endif()
+  add_test(NAME test_login COMMAND test_login)
 
   add_executable(test_capture_fit tests/test_capture_fit.c)
   target_compile_definitions(test_capture_fit PRIVATE _GNU_SOURCE)

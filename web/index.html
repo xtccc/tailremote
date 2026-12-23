@@ -134,6 +134,10 @@
           </div>
           <div class="connectionBadge" aria-hidden="true">
             <div class="spinner"></div>
+            <svg class="lockIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4.5" y="8.5" width="11" height="8" rx="1.7" />
+              <path d="M7 8.5V6.4a3 3 0 0 1 6 0v2.1M10 11.7v2.1" />
+            </svg>
             <svg class="alertIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10" cy="10" r="7.5" />
               <path d="M10 6.5v4.2M10 13.5h.01" />
@@ -154,6 +158,31 @@
             />
             <button id="authSubmit" type="submit" data-i18n="conn.connect">Connect</button>
             <p id="authError" class="authError" hidden></p>
+          </form>
+          <form id="unlockForm" class="authForm" hidden>
+            <div class="passwordField">
+              <input
+                id="unlockPassword"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Computer password"
+                data-i18n-placeholder="conn.unlockPlaceholder"
+                aria-label="Computer password"
+                data-i18n-aria="conn.unlockPlaceholder"
+                maxlength="512"
+                required
+              />
+              <button
+                id="unlockPasswordToggle"
+                class="passwordToggle"
+                type="button"
+                aria-label="Show password"
+                aria-pressed="false"
+                data-i18n="conn.showPassword"
+              >Show</button>
+            </div>
+            <button id="unlockSubmit" type="submit" data-i18n="conn.unlock">Unlock</button>
+            <p id="unlockError" class="authError" hidden></p>
           </form>
           <div class="connectionActions">
             <button id="switchDirection" hidden data-i18n="conn.switchDirection">Disconnect and switch</button>

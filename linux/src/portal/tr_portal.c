@@ -72,6 +72,7 @@ static tr_portal_stream_t g_streams[TR_PORTAL_MAX_STREAMS];
 static int g_nstreams;
 static sd_bus_slot *g_closed_slot;
 static _Atomic unsigned g_tok;
+static unsigned g_gen; /* guarded by g_mu; invalidates abandoned open threads */
 
 static int64_t mono_ms(void) {
     struct timespec ts;
@@ -415,9 +416,16 @@ static int open_session(sd_bus *bus, int timeout_ms,
 }
 
 /* A denied or revoked session must never
- * be recreated by status polling or a reconnecting capture thread. */
+ * be recreated by status polling or a reconnecting capture thread.
+ * An explicit reconnect (after unlocking the desktop) resets the latch. */
+typedef struct {
+    unsigned gen;
+} open_arg_t;
+
 static void *async_main(void *arg) {
-    (void)arg;
+    open_arg_t *oa = (open_arg_t *)arg;
+    unsigned gen = oa ? oa->gen : 0;
+    free(oa);
     sd_bus *bus = NULL;
     char sess[256];
     start_ctx_t *sc = (start_ctx_t *)calloc(1, sizeof(*sc));
@@ -430,10 +438,13 @@ static void *async_main(void *arg) {
     if (rc == 0 && !tr_geometry_valid(geometry, sc->streams, sc->n)) {
         fprintf(stderr, "[portal] cannot verify authorized monitor geometry; restart the host after display changes\n");
         tr_geometry_destroy(geometry);
+        geometry = NULL;
         rc = -1;
     }
+    bool stale = false;
     pthread_mutex_lock(&g_mu);
-    if (rc == 0) {
+    stale = (gen != g_gen);
+    if (rc == 0 && !stale) {
         g_geometry = geometry;
         g_bus = bus;
         bus = NULL;
@@ -446,11 +457,17 @@ static void *async_main(void *arg) {
         g_alive = true;
         g_idle_deadline = mono_ms() + 20000; /* allow the initial offer */
         sd_bus_match_signal(g_bus, &g_closed_slot, P_BUS, g_session, P_SESS, "Closed", on_session_closed, NULL);
+        g_opening = false;
         fprintf(stderr, "[portal] session started: %d stream(s), restore token %s\n", g_nstreams,
                 sc->token[0] ? "saved" : "not provided");
+    } else if (!stale) {
+        g_opening = false;
     }
-    g_opening = false;
     pthread_mutex_unlock(&g_mu);
+    if (rc == 0 && stale) {
+        if (bus) sd_bus_call_method(bus, P_BUS, sess, P_SESS, "Close", NULL, NULL, "");
+        tr_geometry_destroy(geometry);
+    }
     if (bus) sd_bus_flush_close_unref(bus);
     free(sc);
     return NULL;
@@ -460,16 +477,44 @@ void tr_portal_request_async(void) {
     pthread_mutex_lock(&g_mu);
     if (g_alive) g_idle_deadline = mono_ms() + 20000;
     if (!g_requested) {
+        open_arg_t *oa = (open_arg_t *)calloc(1, sizeof(*oa));
         pthread_t thread;
-        g_opening = true;
-        if (pthread_create(&thread, NULL, async_main, NULL) == 0) {
-            g_requested = true;
-            pthread_detach(thread);
-        } else {
-            g_opening = false;
-            fprintf(stderr, "[portal] could not start session thread\n");
+        if (oa) {
+            oa->gen = g_gen;
+            g_opening = true;
+            if (pthread_create(&thread, NULL, async_main, oa) == 0) {
+                g_requested = true;
+                pthread_detach(thread);
+            } else {
+                free(oa);
+                g_opening = false;
+                fprintf(stderr, "[portal] could not start session thread\n");
+            }
         }
     }
+    pthread_mutex_unlock(&g_mu);
+}
+
+void tr_portal_request_explicit(void) {
+    pthread_mutex_lock(&g_mu);
+    bool stale = !g_alive && !g_opening;
+    pthread_mutex_unlock(&g_mu);
+    if (stale) tr_portal_reset_for_reconnect();
+    tr_portal_request_async();
+}
+
+void tr_portal_reset_for_reconnect(void) {
+    pthread_mutex_lock(&g_mu);
+    g_gen++;
+    g_opening = false;
+    g_requested = false;
+    g_alive = false;
+    g_closed_slot = sd_bus_slot_unref(g_closed_slot);
+    if (g_bus) g_bus = sd_bus_flush_close_unref(g_bus);
+    tr_geometry_destroy(g_geometry);
+    g_geometry = NULL;
+    g_nstreams = 0;
+    g_session[0] = '\0';
     pthread_mutex_unlock(&g_mu);
 }
 

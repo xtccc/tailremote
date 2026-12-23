@@ -516,7 +516,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 #ifdef TAILREMOTE_HAS_PORTAL
     if (!local && tr_display_alt_active() && !strcmp(req->method, "POST") &&
         !strcmp(req->path, "/api/screen-share")) {
-        tr_portal_request_async();
+        tr_portal_request_explicit();
         tr_host_handle_status(host, conn, req, is_direct_req);
         return;
     }
@@ -533,6 +533,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/wake") == 0) {
         tr_host_handle_wake(host, conn, req, is_direct_req, local);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/unlock") == 0) {
+        tr_host_handle_unlock(host, conn, req, is_direct_req);
         return;
     }
 

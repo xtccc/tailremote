@@ -29,9 +29,8 @@ static int cancel_request(sd_bus_message *m, void *userdata, sd_bus_error *error
     return 1;
 }
 
-static int test_cancel(void) {
+static int setup_cancel_portal(sd_bus **bus_out, int *requests, sd_bus_slot **slot_out) {
     sd_bus *bus = NULL;
-    int requests = 0;
     CHECK(sd_bus_open_user(&bus) >= 0);
     CHECK(sd_bus_request_name(bus, "org.freedesktop.portal.Desktop", 0) >= 0);
     static const sd_bus_vtable methods[] = {
@@ -39,8 +38,17 @@ static int test_cancel(void) {
         SD_BUS_METHOD("CreateSession", "a{sv}", "o", cancel_request, SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_VTABLE_END
     };
-    CHECK(sd_bus_add_object_vtable(bus, NULL, "/org/freedesktop/portal/desktop",
-                                  "org.freedesktop.portal.RemoteDesktop", methods, &requests) >= 0);
+    CHECK(sd_bus_add_object_vtable(bus, slot_out, "/org/freedesktop/portal/desktop",
+                                  "org.freedesktop.portal.RemoteDesktop", methods, requests) >= 0);
+    *bus_out = bus;
+    return 0;
+}
+
+static int test_cancel(void) {
+    sd_bus *bus = NULL;
+    sd_bus_slot *slot = NULL;
+    int requests = 0;
+    CHECK(setup_cancel_portal(&bus, &requests, &slot) == 0);
     tr_portal_request_async();
     for (int i = 0; i < 200 && tr_portal_pending(); i++) {
         if (sd_bus_process(bus, NULL) == 0) sd_bus_wait(bus, 10000);
@@ -50,12 +58,38 @@ static int test_cancel(void) {
     tr_portal_request_async();
     CHECK(!tr_portal_pending());
     CHECK(tr_portal_pointer_button(1, true) < 0);
+    sd_bus_slot_unref(slot);
+    sd_bus_flush_close_unref(bus);
+    return 0;
+}
+
+static int test_reset(void) {
+    sd_bus *bus = NULL;
+    sd_bus_slot *slot = NULL;
+    int requests = 0;
+    CHECK(setup_cancel_portal(&bus, &requests, &slot) == 0);
+    tr_portal_request_async();
+    for (int i = 0; i < 200 && tr_portal_pending(); i++) {
+        if (sd_bus_process(bus, NULL) == 0) sd_bus_wait(bus, 10000);
+    }
+    CHECK(requests == 1 && !tr_portal_pending() && !tr_portal_session_alive());
+    /* A desktop-closed session stays latched for status/capture retries. */
+    tr_portal_request_async();
+    CHECK(requests == 1 && !tr_portal_pending());
+    /* An explicit viewer screen-share request may retry it. */
+    tr_portal_request_explicit();
+    for (int i = 0; i < 200 && tr_portal_pending(); i++) {
+        if (sd_bus_process(bus, NULL) == 0) sd_bus_wait(bus, 10000);
+    }
+    CHECK(requests == 2 && !tr_portal_pending());
+    sd_bus_slot_unref(slot);
     sd_bus_flush_close_unref(bus);
     return 0;
 }
 
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--mock-cancel")) return test_cancel();
+    if (argc == 2 && !strcmp(argv[1], "--mock-reset")) return test_reset();
     tr_portal_stream_t initial = { .width = 1324, .height = 745 };
     CHECK(tr_geometry_matches(&initial, 0, 0, 1325, 745));
     CHECK(!tr_geometry_matches(&initial, 0, 0, 1536, 864));

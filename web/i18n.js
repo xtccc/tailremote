@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd4de7405a03d';
+export const I18N_VERSION = '283434149a12';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -69,6 +69,17 @@ const EN_DICT = {
   "conn.lost": "Connection lost.",
   "conn.reverseControl": "{name} is controlling this device. Switching will disconnect its remote desktop sessions with this device.",
   "conn.kept": "Existing connection kept.",
+  "conn.lockedTitle": "Remote desktop is locked",
+  "conn.lockedHint": "Enter your computer password to unlock this desktop.",
+  "conn.unlockPlaceholder": "Computer password",
+  "conn.unlock": "Unlock",
+  "conn.unlocking": "Unlocking…",
+  "conn.lockedUnsupported": "This desktop is locked and remote unlock is unavailable.",
+  "conn.unlockFailed": "Could not unlock the desktop.",
+  "conn.unlockBadPassword": "Incorrect password.",
+  "conn.unlockRateLimited": "Too many attempts. Try again later.",
+  "conn.showPassword": "Show",
+  "conn.hidePassword": "Hide",
   "toolbar.aria": "Desktop controls",
   "toolbar.pin": "Pin toolbar",
   "toolbar.pinTitle": "Pin toolbar (keep visible)",
@@ -437,6 +448,10 @@ export function localizeError(raw, code, status) {
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';
   }
+  if (code === 'unlock-bad-password') return t('conn.unlockBadPassword');
+  if (code === 'unlock-rate-limited') return t('conn.unlockRateLimited');
+  if (code === 'unlock-unavailable') return t('conn.lockedUnsupported');
+  if (code === 'unlock-failed') return t('conn.unlockFailed');
   const msg = typeof raw === 'string' ? raw.trim() : '';
   if (!msg) return status ? `Request failed (${status}).` : 'File upload failed.';
   return msg;

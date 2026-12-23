@@ -121,6 +121,10 @@ struct tr_host {
     auth_fail_entry_t auth_fails[TR_MAX_AUTH_TRACK];
     uint64_t global_auth_fails[8];
     int global_auth_fail_count;
+    bool lock_known;
+    bool lock_locked;
+    uint64_t unlock_fails[5];
+    int unlock_fail_count;
     char last_session_error[256];
 
     pthread_t reaper_thread;
@@ -154,6 +158,9 @@ int tr_host_start_http(tr_host_t *host);
 
 /* tr_host_status.c */
 void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d);
+void tr_host_query_lock_state(tr_host_t *host, bool *locked, bool *supported);
+void tr_host_handle_unlock(tr_host_t *host, tailhttp_conn_t *conn,
+                           const tailhttp_req_t *req, bool is_direct_req);
 void tr_host_handle_status(tr_host_t *host, tailhttp_conn_t *conn,
                            const tailhttp_req_t *req, bool is_direct_req);
 void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,

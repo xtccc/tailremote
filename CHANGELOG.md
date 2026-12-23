@@ -3,6 +3,11 @@
 All notable changes to TailRemote are documented in this file.
 Each release section is the single source of truth for GitHub Release notes (extracted via `python3 scripts/extract-changelog.py <version>`).
 
+## Unreleased
+
+### Fixes
+- **Linux KDE lock screen unlock**: Detect the locked session through systemd-logind, show a lock card in the viewer, authenticate the computer password with PAM (`kde`), then unlock through logind and re-establish the portal ScreenCast session without restarting the host.
+
 ## v2.2.0 (2026-12-17)
 
 ### Highlights

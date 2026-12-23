@@ -10,7 +10,8 @@ ExecStart=/usr/bin/tailremote up
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=5
-NoNewPrivileges=yes
+# PAM (unix_chkpwd) needs its setuid helper for remote password unlock.
+# Keep NoNewPrivileges=yes only when remote unlock is not required.
 
 [Install]
 WantedBy=hyprland-session.target plasma-workspace-wayland.target

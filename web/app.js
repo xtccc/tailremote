@@ -18,6 +18,7 @@ import {
   resetWeakNetworkDetector,
   showAuth,
   showConnection,
+  showUnlock,
 } from './overlay.js';
 import {
   claimTab,
@@ -96,6 +97,13 @@ function startViewer() {
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
+  let lockPollTimer = null;
+  const clearLockPoll = () => {
+    if (lockPollTimer !== null) {
+      clearTimeout(lockPollTimer);
+      lockPollTimer = null;
+    }
+  };
 
   const getHost = () => host;
   const getDisplay = () => display;
@@ -320,6 +328,7 @@ function startViewer() {
 
   async function load() {
     const generation = beginSelection();
+    clearLockPoll();
     panels?.closePanel();
     stopSession();
     display = null;
@@ -330,6 +339,28 @@ function startViewer() {
     try {
       let status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
+      if (status.locked && !status.sameDevice) {
+        host = status;
+        if (!status.remoteUnlock) {
+          showConnection(t('conn.lockedUnsupported'), true);
+          return;
+        }
+        showUnlock();
+        const poll = async () => {
+          if (!isSelectionCurrent(generation)) return;
+          try {
+            const next = await api('/api/status');
+            if (!isSelectionCurrent(generation)) return;
+            if (!next.locked) {
+              load();
+              return;
+            }
+          } catch {}
+          if (isSelectionCurrent(generation)) lockPollTimer = setTimeout(poll, 1500);
+        };
+        lockPollTimer = setTimeout(poll, 1500);
+        return;
+      }
       if (status.screenShareOnDemand && !status.sameDevice) {
         status = await api('/api/screen-share', 'POST', {});
         if (!isSelectionCurrent(generation)) return;

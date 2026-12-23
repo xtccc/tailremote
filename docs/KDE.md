@@ -49,8 +49,24 @@ command above. For an installed host, enabling the unit starts it at login.
    Restart the host after changing the display layout.
 
 Only existing monitors are supported. The viewer draws the pointer.
-Virtual displays, remote unlock, and switching to a baked-in cursor during
-a session are unavailable on this backend.
+Virtual displays and switching to a baked-in cursor during a session are
+unavailable on this backend.
+
+## Remote unlock
+
+On KDE with systemd-logind, the host detects when the current session is
+locked (`LockedHint` on `org.freedesktop.login1`) and reports `locked` and
+`remoteUnlock` in `/api/status`. The viewer shows a lock card asking for the
+computer password. `POST /api/unlock` authenticates the password with the
+desktop's PAM stack (`kde`), then calls logind `UnlockSession` for the
+host's session; KScreenLocker honors the resulting `Unlock` signal and
+releases the lock. Password attempts are rate-limited and never logged.
+After an unlock, the host clears the portal session latch and establishes
+ScreenCast again on the next `/api/screen-share` request, without a restart.
+The service must not set `NoNewPrivileges=yes`, because PAM's `unix_chkpwd`
+setuid helper cannot read the shadow entry when privilege gains are blocked.
+Direct Network serves plain HTTP on the LAN; use Tailscale Serve HTTPS when
+transmitting the computer password remotely.
 
 ## Manual checks
 

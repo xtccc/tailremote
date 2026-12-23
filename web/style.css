@@ -221,13 +221,29 @@ body.view-mode {
   border-color: rgba(248, 113, 113, 0.32);
   color: #f87171;
 }
-.connectionBadge .alertIcon {
+#connection.locked .connectionCard {
+  border-color: rgba(251, 191, 36, 0.3);
+}
+#connection.locked .connectionBadge {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.3);
+  color: #fbbf24;
+}
+.connectionBadge .alertIcon,
+.connectionBadge .lockIcon {
   display: none;
   width: 22px;
   height: 22px;
 }
 #connection.failed .connectionBadge .alertIcon {
   display: block;
+}
+#connection.locked .connectionBadge .lockIcon {
+  display: block;
+}
+#connection.locked .connectionBadge .spinner,
+#connection.failed .connectionBadge .spinner {
+  display: none;
 }
 .spinner {
   width: 22px;
@@ -272,7 +288,8 @@ body.view-mode {
 .authForm[hidden] {
   display: none;
 }
-#authToken {
+#authToken,
+#unlockPassword {
   width: 100%;
   box-sizing: border-box;
   padding: 9px 12px;
@@ -285,11 +302,13 @@ body.view-mode {
   text-align: center;
   outline: none;
 }
-#authToken:focus {
+#authToken:focus,
+#unlockPassword:focus {
   border-color: #60a5fa;
   background: rgba(255, 255, 255, 0.12);
 }
-#authSubmit {
+#authSubmit,
+#unlockSubmit {
   background: #2563eb;
   border-color: #3b82f6;
   color: #ffffff;
@@ -298,9 +317,46 @@ body.view-mode {
   font-weight: 600;
   border-radius: 999px;
 }
-#authSubmit:hover {
+#authSubmit:hover,
+#unlockSubmit:hover {
   background: #1d4ed8;
   border-color: #60a5fa;
+}
+#authSubmit:disabled,
+#unlockSubmit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.passwordField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.passwordField #unlockPassword {
+  padding-right: 66px;
+}
+.passwordToggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 8px;
+  background: transparent;
+  color: #93c5fd;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.passwordToggle:hover:not(:disabled),
+.passwordToggle[aria-pressed='true'] {
+  background: rgba(59, 130, 246, 0.2);
+  color: #bfdbfe;
+}
+.passwordToggle:active:not(:disabled) {
+  transform: translateY(-50%);
 }
 .authError {
   margin: 0;

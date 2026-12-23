@@ -143,6 +143,7 @@ export let showConnection;
 export let clearSlowConnect;
 export let startSlowConnectDiag;
 export let showAuth;
+export let showUnlock;
 export let setTouchCursorShape;
 export let resetRemoteCursor;
 
@@ -182,6 +183,17 @@ export function initOverlay({
   let slowConnectTimer;
   let slowConnectPoll;
   let activeTouchCursorShape = 'default';
+
+  const setUnlockPasswordVisible = (visible) => {
+    const input = $('unlockPassword');
+    const toggle = $('unlockPasswordToggle');
+    if (!input || !toggle) return;
+    input.type = visible ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    const label = t(visible ? 'conn.hidePassword' : 'conn.showPassword');
+    toggle.textContent = label;
+    toggle.setAttribute('aria-label', label);
+  };
 
   completedUpdateVersion = sessionStorage.getItem('tailremote-updated-version');
   sessionStorage.removeItem('tailremote-updated-version');
@@ -454,9 +466,13 @@ export function initOverlay({
     clearConnectOverlay();
     $('connection').hidden = false;
     $('connection').classList.toggle('failed', failed);
+    $('connection').classList.remove('locked');
     $('connectionTitle').textContent = title;
     $('authForm').hidden = true;
     $('authError').hidden = true;
+    $('unlockForm').hidden = true;
+    $('unlockError').hidden = true;
+    setUnlockPasswordVisible(false);
     $('switchDirection').hidden = true;
     $('keepDirection').hidden = true;
     $('addVirtualButton').hidden = true;
@@ -546,6 +562,20 @@ export function initOverlay({
     setTimeout(() => $('authToken').focus(), 0);
   };
 
+  showUnlock = (message = '') => {
+    showConnection(t('conn.lockedTitle'));
+    $('connection').classList.add('locked');
+    $('reconnect').hidden = true;
+    $('connectionSub').textContent = t('conn.lockedHint');
+    $('connectionSub').hidden = false;
+    setUnlockPasswordVisible(false);
+    $('unlockForm').hidden = false;
+    $('unlockError').textContent = message;
+    $('unlockError').hidden = !message;
+    $('unlockSubmit').disabled = false;
+    setTimeout(() => $('unlockPassword').focus(), 0);
+  };
+
   setTouchCursorShape = (shape) => {
     if (!touchCursor) return;
     const key = TOUCH_CURSORS[shape] ? shape : 'default';
@@ -578,6 +608,30 @@ export function initOverlay({
       await load();
     } catch (error) {
       showAuth(error.message || t('conn.badToken'));
+    }
+  };
+
+  $('unlockPasswordToggle').onclick = () => {
+    const input = $('unlockPassword');
+    const show = input.type === 'password';
+    setUnlockPasswordVisible(show);
+    input.focus();
+  };
+
+  $('unlockForm').onsubmit = async (event) => {
+    event.preventDefault();
+    const password = $('unlockPassword').value;
+    if (!password) return;
+    $('unlockSubmit').disabled = true;
+    $('unlockError').hidden = true;
+    showConnection(t('conn.unlocking'));
+    try {
+      await api('/api/unlock', 'POST', { password });
+      $('unlockPassword').value = '';
+      await load();
+    } catch (error) {
+      $('unlockPassword').value = '';
+      showUnlock(error.message || t('conn.unlockFailed'));
     }
   };
 
